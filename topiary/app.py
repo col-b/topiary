@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
+import time
 from pathlib import Path
 
 from rich.table import Table as RichTable
@@ -79,6 +80,26 @@ class PerfOverlay(Static):
     def on_mount(self) -> None:
         self.set_interval(1.0, self._refresh_stats)
         self.set_interval(2.0, self._dump_perf_json)
+        self._cpu_last = (time.monotonic(), time.process_time())
+        self.set_interval(2.0, self._log_cpu_spike)
+
+    def _log_cpu_spike(self) -> None:
+        """Log the busiest panes when process CPU use exceeds 70% over a 2 s window."""
+        now, cpu = time.monotonic(), time.process_time()
+        last_now, last_cpu = self._cpu_last
+        self._cpu_last = (now, cpu)
+        used = (cpu - last_cpu) / max(now - last_now, 0.001)
+        if used < 0.7:
+            return
+        busiest = sorted(PANE_PERF.items(), key=lambda kv: -kv[1].get("bytes_per_sec", 0))[:3]
+        log.warning(
+            "cpu spike  used=%.0f%%  top_panes=%s",
+            used * 100,
+            "  ".join(
+                f"{pid}(B/s={s.get('bytes_per_sec', 0):.0f} rnd/s={s['render_hz']:.1f} last={s['render_ms_last']:.0f}ms)"
+                for pid, s in busiest
+            ),
+        )
 
     def _dump_perf_json(self) -> None:
         """Write PANE_PERF snapshot to /tmp/topiary_perf.json for external inspection."""

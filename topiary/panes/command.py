@@ -9,6 +9,7 @@ from datetime import date, datetime, time as dtime
 from pathlib import Path
 from typing import Any
 
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
 from textual.events import Click
@@ -82,6 +83,7 @@ class CommandPane(RefreshFeedback, Widget):
         self._skip_count: int = 0           # _maybe_refresh no-ops (not dirty)
         self._throttle_count: int = 0       # _maybe_refresh no-ops (rate-capped)
         self._last_render_ts: float = 0.0   # monotonic time of last actual render
+        self._last_rich_text: Text | None = None  # skip Static.update when output is unchanged
         self._skip_ts: deque[float] = deque(maxlen=200)  # timestamps of recent skips
         self._bytes_sample_ts: float = 0.0  # monotonic time of last bytes/s sample
         self._bytes_sample_start: int = 0   # bytes_received at last sample
@@ -111,6 +113,8 @@ class CommandPane(RefreshFeedback, Widget):
         render_hz = self._refresh_rate_hz
         if self.pane_cfg.interactive and self.pane_cfg.max_render_hz is None:
             render_hz = max(render_hz, 30.0)
+        if self.pane_cfg.max_render_hz:
+            render_hz = min(render_hz, self.pane_cfg.max_render_hz)
         self.set_interval(1 / render_hz, self._maybe_refresh)
         if self._active:
             self.run_worker(self._run_loop, exclusive=True, name=f"cmd-{self.pane_cfg.id}")
@@ -212,6 +216,7 @@ class CommandPane(RefreshFeedback, Widget):
         self._skip_count = 0
         self._throttle_count = 0
         self._last_render_ts = 0.0
+        self._last_rich_text = None
         self._skip_ts.clear()
         self._bytes_sample_ts = 0.0
         self._bytes_sample_start = 0
@@ -449,7 +454,7 @@ class CommandPane(RefreshFeedback, Widget):
                 max_hz = self._refresh_rate_hz
         if max_hz is not None and max_hz > 0:
             now = time.monotonic()
-            if now - self._last_render_ts < 1.0 / max_hz:
+            if now - self._last_render_ts < 0.9 / max_hz:
                 self._throttle_count += 1
                 return
 
@@ -465,6 +470,9 @@ class CommandPane(RefreshFeedback, Widget):
             self._log.exception("error in render()")
             return
         t1 = time.perf_counter()
+        if rich_text == self._last_rich_text:
+            return
+        self._last_rich_text = rich_text
         try:
             output = self.query_one("#output", Static)
             if self.pane_cfg.scrollable:
