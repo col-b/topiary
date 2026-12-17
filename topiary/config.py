@@ -39,6 +39,7 @@ class PaneConfig:
     render_cursor: bool = False      # render terminal cursor for this pane
     interactive: bool = False        # allow hover/focus/click-select and Tab cycling
     restart_on_resize: bool = False  # restart the command when the terminal is resized
+    workspace_dots: str | None = None   # "COLSxROWS": overlay a tiny active-workspace grid at the top right
     max_render_hz: float | None = None  # cap per-pane render rate (None = use global refresh_rate_hz)
     tabs: list["PaneConfig"] = field(default_factory=list)
     panes: list["PaneConfig"] = field(default_factory=list)  # sub-panes for column/row types

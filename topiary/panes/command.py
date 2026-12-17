@@ -19,6 +19,7 @@ from textual.widgets import Static
 from ..config import PaneConfig
 from ..log import log
 from ..runner import TerminalRunner
+from ..workspace_dots import WorkspaceDots
 from .refresh import RefreshFeedback
 
 _SCROLLABLE_ROWS = 200  # virtual PTY height for scrollable panes
@@ -36,12 +37,15 @@ class CommandPane(RefreshFeedback, Widget):
         border: round $panel-lighten-2;
         padding: 0;
         overflow: hidden;
+        layers: base overlay;
     }
-    CommandPane > Static {
+    CommandPane > #output {
+        layer: base;
         width: 1fr;
         height: 1fr;
     }
     CommandPane > VerticalScroll {
+        layer: base;
         width: 1fr;
         height: 1fr;
         scrollbar-size-vertical: 0;
@@ -100,6 +104,8 @@ class CommandPane(RefreshFeedback, Widget):
                 yield Static("", id="output", markup=False)
         else:
             yield Static("", id="output", markup=False)
+        if self.pane_cfg.workspace_dots:
+            yield WorkspaceDots(self.pane_cfg.workspace_dots, id="workspace-dots")
 
     def on_mount(self) -> None:
         self.styles.width = self.pane_cfg.width
